@@ -1,7 +1,3 @@
-นี่คือบันทึกย่อเกี่ยวกับ "Getting to know Kafka" จากหนังสือ "Kafka in Action" ซึ่งนำเสนอในรูปแบบมาร์กดาวน์เป็นภาษาไทย:
-
-ในหนังสือ "Kafka in Action" บทที่ 2 "Getting to know Kafka" ให้ความเข้าใจพื้นฐานเกี่ยวกับส่วนประกอบหลักและแนวคิดของ Apache Kafka.
-
 ### การทำความรู้จักกับ Kafka
 
 *   **ข้อความ (Messages/Records)**
