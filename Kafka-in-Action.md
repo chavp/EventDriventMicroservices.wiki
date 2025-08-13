@@ -279,3 +279,34 @@
 
 *   **ตัวเลือกการจัดเก็บข้อมูลบนคลาวด์และคอนเทนเนอร์ (Cloud- and Container-Based Storage Options)**
     *   **Kubernetes Clusters**: ในสภาพแวดล้อม Containerized เช่น Kubernetes, Persistent Volume Claims (PVCs) เป็นสิ่งจำเป็นสำหรับ Broker เพื่อให้ข้อมูลคงอยู่แม้จะมีการ Restart, Failure หรือการย้าย Pods. Kafka Applications มักจะใช้ StatefulSet API เพื่อคง Identity ของแต่ละ Broker ไว้.
+
+***
+
+### บทที่ 9 -  การจัดการ: เครื่องมือและการบันทึก (Management: Tools and Logging)
+
+บทนี้จะเน้นไปที่เครื่องมือต่างๆ ที่ใช้ในการบริหารจัดการคลัสเตอร์ Kafka การตรวจสอบประสิทธิภาพ และการจัดการบันทึก (logs) เพื่อให้คลัสเตอร์มีสุขภาพดีและทำงานได้อย่างราบรื่น
+
+*   **เครื่องมือสำหรับผู้ดูแลระบบ (Administration Clients)**
+    *   **AdminClient**: เป็นคลาส Java ที่อยู่ใน `kafka-clients.jar` ซึ่งช่วยให้สามารถทำงานด้านการบริหารจัดการคลัสเตอร์ Kafka ด้วยโค้ดได้ เช่น การสร้าง/ลบ/ลิสต์หัวข้อ (topics), การเปลี่ยนการตั้งค่า, การสร้างพาร์ทิชัน, การอธิบาย/ลิสต์คอนซูเมอร์กรุ๊ป, และการอธิบายคลัสเตอร์. สิ่งนี้มีประโยชน์สำหรับการทำ automation หรือการสร้างพอร์ทัลแบบ self-service.
+    *   **kcat**: เป็นเครื่องมือ CLI (command line interface) ที่มีประโยชน์สำหรับการทำงานกับ Kafka ได้อย่างรวดเร็ว โดยสามารถทำหน้าที่เป็นทั้ง Producer และ Consumer และยังสามารถให้ข้อมูลเมตาดาต้าเกี่ยวกับคลัสเตอร์ได้อีกด้วย.
+    *   **Confluent REST Proxy API**: เป็นแอปพลิเคชันแยกต่างหากที่ช่วยให้ผู้ใช้สามารถโต้ตอบกับ Kafka โดยใช้ RESTful API ซึ่งมีประโยชน์ในกรณีที่มีข้อจำกัดด้าน Firewall หรือต้องการใช้ API ที่เป็นมาตรฐาน REST.
+
+*   **การรัน Kafka เป็น Systemd Service (Running Kafka as a systemd service)**
+    *   Systemd เป็นเครื่องมือที่ใช้ในการเริ่มต้นและบำรุงรักษาส่วนประกอบต่างๆ ในระบบ Linux. การกำหนดค่าไฟล์ unit สำหรับ ZooKeeper และ Kafka สามารถช่วยจัดการการเริ่มต้นและหยุดทำงานของ Broker ได้ง่ายขึ้น.
+
+*   **การจัดการบันทึก (Logging)**
+    *   **บันทึกแอปพลิเคชัน Kafka (Kafka Application Logs)**: Kafka สร้างไฟล์ log หลายไฟล์สำหรับตรวจสอบการทำงานของแอปพลิเคชัน เช่น `server.log`, `state-change.log`, `kafka-request.log`, `log-cleaner.log`, `controller.log`, และ `kafka-authorizer.log`. สามารถกำหนดขนาดไฟล์และการเก็บรักษา (retention) ได้ผ่านไฟล์ `log4j.properties`.
+    *   **บันทึก ZooKeeper (ZooKeeper Logs)**: ZooKeeper ก็มี log ของตัวเองเช่นกัน ซึ่งจำเป็นต้องมีการจัดการการเก็บรักษาเพื่อการแก้ไขปัญหา.
+
+*   **Firewalls และ Advertised Listeners**
+    *   จำเป็นต้องเข้าใจการตั้งค่า **listeners** และ **advertised.listeners** เพื่อให้ Client สามารถเชื่อมต่อกับ Broker ได้อย่างถูกต้อง โดยเฉพาะอย่างยิ่งในสภาพแวดล้อมที่มี Firewall หรือ Network Configuration ที่ซับซ้อน. `advertised.listeners` จะบอก Client ว่าควรเชื่อมต่อกับ Broker ด้วย Hostname/IP ใดหลังจากที่เชื่อมต่อครั้งแรก.
+
+*   **เมตริก JMX (JMX Metrics)**
+    *   สามารถใช้เครื่องมืออย่าง **VisualVM** เพื่อสำรวจเมตริก JMX ที่ Kafka เปิดเผยออกมาได้. เมตริกสำคัญที่ควรตรวจสอบได้แก่ **UnderReplicatedPartitions** และ **RequestQueueSize** ซึ่งบ่งชี้ปัญหาสุขภาพของคลัสเตอร์. การตั้งค่า `JMX_PORT` เป็นสิ่งจำเป็นในการเปิดใช้งานการตรวจสอบนี้.
+
+*   **ตัวเลือกการ Tracing ด้วย Interceptors**
+    *   **Producer Interceptors**: สามารถเพิ่ม logic เพื่อแทรก `kinactionTraceId` เข้าไปใน header ของข้อความที่ Producer ส่ง.
+    *   **Consumer Interceptors**: สามารถดึง `kinactionTraceId` จาก header ของข้อความที่ Consumer อ่าน เพื่อติดตามข้อความตั้งแต่ต้นจนจบ (end-to-end monitoring) ซึ่งช่วยแยก logic การตรวจสอบออกจาก business logic หลักของแอปพลิเคชัน.
+    *   **การ Overriding Clients**: สามารถสร้าง subclass หรือ implements interface ของ Kafka Producer/Consumer เพื่อเพิ่ม functionality แบบ custom ได้ เช่น การเพิ่ม instrumentation สำหรับ distributed tracing.
+
+โดยรวมแล้ว บทที่ 9 เน้นย้ำว่าการจัดการคลัสเตอร์ Kafka ที่ซับซ้อนนั้นต้องการเครื่องมือและการดูแลอย่างต่อเนื่อง ทั้งการใช้ API สำหรับการบริหารจัดการ การตรวจสอบ Log และ Metrics รวมถึงการทำ Tracing เพื่อให้แน่ใจว่าระบบทำงานได้ตามที่ต้องการ.
