@@ -60,6 +60,7 @@ Multi Consumer | ~1-5 per consumer | 🟢 High | 🟢 Low
 ***
 [source code](https://github.com/chavp/EventDriventMicroservices/blob/master/src/example/kafka-consumer-patterns.cs)
 
+```csharp
 using System;
 using System.Collections.Concurrent;
 using System.Threading;
@@ -567,3 +568,4 @@ class Program
         }
     }
 }
+```
