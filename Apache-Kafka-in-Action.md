@@ -314,3 +314,48 @@ Kafka ประกอบด้วยส่วนประกอบหลัก�
     *   **ไม่แนะนำ** ให้ระบุโบรคเกอร์เพียงตัวเดียวในพารามิเตอร์ `--bootstrap-server` สำหรับสภาพแวดล้อมการผลิต
     *   **วิธีที่แนะนำ** คือการระบุโบรคเกอร์ทั้งหมด หรือใช้ load balancer / DNS เพื่อการกระจายโหลดและความยืดหยุ่น
     *   หากโบรคเกอร์ล้มเหลว Kafka จะโปรโมท replica หนึ่งขึ้นมาเป็น leader ใหม่ และไคลเอนต์จะได้รับ metadata ที่ถูกต้องและเชื่อมต่อใหม่โดยอัตโนมัติ
+
+***
+
+#### บทที่ 8 **กระบวนการผลิตและจัดเก็บข้อความ (Producing and Persisting Messages)** 
+
+ใน Apache Kafka ซึ่งเป็นหัวใจสำคัญของสถาปัตยกรรมข้อมูลแบบกระจาย
+
+*   **Producer (ผู้ผลิต)**
+    *   โดยทั่วไป Producer จะใช้ไลบรารี Java Kafka อย่างเป็นทางการ หรือไลบรารีที่อิงตาม librdkafka
+    *   **กระบวนการผลิตข้อความ**:
+        *   Kafka ประมวลผลข้อมูลในรูปแบบของ **byte arrays** ดังนั้น Producer จึงมีหน้าที่ **ซีเรียลไลซ์ (serialize)** ข้อมูล รูปแบบข้อมูลยอดนิยมได้แก่ JSON, Protocol buffers (Protobuf) หรือ Apache Avro
+        *   **Partitioner (ตัวแบ่งพาร์ติชัน)** จะตัดสินใจว่าข้อความจะถูกส่งไปยังพาร์ติชันใด โดยอาศัย **ค่าแฮชของคีย์ (hash value of the key)** หรือใช้กลไกแบบวน (round-robin) หากไม่มีคีย์
+        *   ข้อความจะถูกจัดเก็บใน **บัฟเฟอร์เฉพาะของพาร์ติชัน (partition-specific buffers)** ก่อนที่จะถูกส่งเป็นชุด (batches) ไปยัง Leader
+        *   การ **Batching (การจัดกลุ่มข้อความ)** หลายข้อความเป็นชุด ช่วยเพิ่มปริมาณข้อมูลที่ส่งผ่านได้ ซึ่งสามารถกำหนดค่าได้ด้วย `batch.size` และ `linger.ms`
+    *   **Producer และ ACKs (Acknowledgements)**:
+        *   การทำงานของ Producer ขึ้นอยู่กับการตั้งค่า ACK (`acks=0`, `acks=1`, `acks=all`) การตั้งค่า `acks=all` (ค่าเริ่มต้นตั้งแต่ Kafka 3.0) ช่วยให้มั่นใจได้ว่าข้อมูลจะถูกส่งไปยัง In-Sync Replicas (ISRs) ทั้งหมด ก่อนที่ Producer จะได้รับการยืนยัน
+        *   หากไม่ได้รับการยืนยันหรือเกิดข้อผิดพลาดภายในระยะเวลา `delivery.timeout.ms` Producer จะลองส่งข้อความใหม่
+        *   การตั้งค่า Timeout ที่สำคัญ ได้แก่ `max.block.ms` (เวลารอสำหรับบัฟเฟอร์), `linger.ms` (เวลารอสำหรับ Batch), `request.timeout.ms` (เวลารอการตอบกลับ) และ `retry.backoff.ms` (เวลารอระหว่างการลองใหม่)
+
+*   **Broker (เซิร์ฟเวอร์ Kafka)**
+    *   Broker เป็นระบบที่ซับซ้อนซึ่งรับผิดชอบในการรับ จัดเก็บ และส่งข้อความ
+    *   **การรับและจัดเก็บข้อความ**: Broker จะรับ Produce Request, จัดคิว และเธรด I/O จะเขียนข้อมูลลงใน **Page Cache ของระบบปฏิบัติการ (operating system's page cache)** จากนั้นระบบปฏิบัติการจะจัดการการ Flush ลงดิสก์ในภายหลัง
+    *   **Broker และ ACKs**: หลังจากข้อมูลถูกจัดเก็บในระบบไฟล์แล้ว Broker จะใช้กลไกที่เรียกว่า **Purgatory** เพื่อรอการยืนยันจาก Follower Broker ก่อนที่จะส่ง ACK กลับไปยัง Producer (โดยเฉพาะเมื่อตั้งค่า `acks=all`)
+
+*   **โครงสร้างข้อมูลและไฟล์ของ Kafka**
+    *   Broker จะจัดเก็บข้อมูลในไดเรกทอรีเฉพาะ (เช่น `~/kafka/data/kafka<Broker ID>`)
+    *   **Metadata, Checkpoints และ Topics**:
+        *   ประกอบด้วยไฟล์ `__cluster_metadata-0` (สำหรับ KRaft), `bootstrap.checkpoint`, `meta.properties` (ID ของ Broker, ID ของคลัสเตอร์, เวอร์ชัน Metadata) และไฟล์ Checkpoint ต่างๆ เช่น `replication-offset-checkpoint`, `recovery-point-offset-checkpoint`, `log-start-offset-checkpoint`
+        *   Checkpoint เหล่านี้ใช้ในการติดตามสถานะการจำลองข้อมูล สถานะการจัดเก็บข้อมูล และ Offset ของข้อความแรกใน Log
+    *   **ไดเรกทอรีพาร์ติชัน (Partition directory)**: แต่ละพาร์ติชันที่ถูกกำหนดให้กับ Broker จะมีไดเรกทอรีย่อยของตัวเอง (เช่น `products.prices.changelog.file-structure-0/`)
+        *   ประกอบด้วยไฟล์ `partition.metadata` (เวอร์ชัน Metadata, Topic ID) และ `leader-epoch-checkpoint`
+        *   **Leader Epoch** มีความสำคัญอย่างยิ่งในการรับประกันว่ามีเพียง Leader ปัจจุบันเท่านั้นที่สามารถกระจายข้อความได้ และจะเพิ่มขึ้นเมื่อมีการเปลี่ยน Leader
+    *   **ข้อมูล Log และ Index**:
+        *   ข้อความจะถูกจัดเก็บในไฟล์ `.log` เครื่องมือ `kafka-dump-log.sh` ช่วยในการตรวจสอบไฟล์ Log
+        *   ไฟล์ `.index` จะแมป Offset กับตำแหน่ง Byte ใน Log เพื่อการค้นหาที่มีประสิทธิภาพ
+        *   ไฟล์ `.timeindex` จะแมป Timestamp กับ Offset ช่วยให้สามารถ Consume ข้อความจากช่วงเวลาที่กำหนดได้
+    *   **Segments**: พาร์ติชันจะถูกแบ่งออกเป็น Segment ซึ่งแต่ละ Segment ประกอบด้วยไฟล์ Log และ Index Segment ใหม่จะถูกสร้างขึ้นตามขนาด (`segment.bytes`, ค่าเริ่มต้น 1 GiB) หรืออายุ (`segment.ms`, ค่าเริ่มต้น 7 วัน)
+    *   **Topics ที่ถูกลบ**: เมื่อ Topic ถูกลบ ไดเรกทอรีของพาร์ติชันจะถูกเปลี่ยนชื่อโดยเพิ่มส่วนขยาย `.delete` และจะถูกลบอย่างถาวรหลังจากระยะเวลาที่กำหนดค่าได้ (`file.delete.delay.ms`)
+
+*   **Replication (การจำลองข้อมูล)**
+    *   Replication ช่วยให้เกิดความทนทานต่อความผิดพลาดและปรับขนาดได้ โดยการรักษาสำเนาข้อมูลที่ซ้ำซ้อนกันในหลาย Broker
+    *   **In-Sync Replicas (ISRs)**: Follower จะถือว่า In-Sync หากดึงข้อความทั้งหมดจาก Leader ได้ภายในระยะเวลา `replica.lag.time.max.ms` (ค่าเริ่มต้น 30 วินาที) Leader จะเป็น In-Sync เสมอ Replicas จะถูกลบออกจากรายการ ISR หากล่าช้าเกินไปหรือไม่ส่ง Heartbeat
+    *   **High Watermark (HWM)**: HWM คือ Offset ที่ ISRs ทั้งหมดได้ Consume ข้อความไปแล้ว ข้อความจะถือว่าถูก Commit และสามารถ Consume โดย Client ได้ ก็ต่อเมื่อ HWM มากกว่าหรือเท่ากับตำแหน่งของข้อความนั้นใน Log
+    *   **ผลกระทบจากความล่าช้าในการ Replication**: หาก ISR ล่าช้า อาจทำให้ Consumer ทำงานช้าลงและป้องกันไม่ให้ HWM ก้าวหน้าไปข้างหน้า ซึ่งอาจบล็อกการ Consume ข้อความใหม่หากไม่เป็นไปตามเกณฑ์ `min.insync.replicas`
+    *   การตั้งค่า `min.insync.replicas` และ `acks=all` เป็นสิ่งสำคัญสำหรับความน่าเชื่อถือ Eligible Leader Replicas (ELRs) สามารถกลายเป็น Leader ได้หาก ISRs ต่ำกว่าเกณฑ์ ซึ่งช่วยป้องกันการสูญเสียข้อความที่ Consume ไปแล้ว
